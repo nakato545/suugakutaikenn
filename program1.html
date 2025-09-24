@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>サッカー二次関数シミュレーション</title>
+<style>
+body { font-family:sans-serif; text-align:center; background:#f7f7f7; }
+canvas { background:#fff; border:1px solid #bbb; }
+.controls { margin-top:10px; }
+button,input[type=range] { margin:5px; }
+#formula { position:absolute; background:rgba(255,255,255,0.8); padding:4px; font-weight:bold; bottom:40px; left:60px; }
+#bigmsg { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); font-size:48px; font-weight:bold; color:#0a6; display:none; }
+</style>
+</head>
+<body>
+
+<h2>⚽ サッカーと二次関数</h2>
+<div style="position:relative; display:inline-block;">
+<canvas id="cv" width="900" height="600"></canvas>
+<div id="formula"></div>
+<div id="bigmsg"></div>
+</div>
+
+<div class="controls">
+<label>目標 X:<input id="mx" type="range" min="10.1" max="10.9" step="0.01" value="10.5"></label><br>
+<label>目標 Y:<input id="my" type="range" min="0.1" max="9.9" step="0.1" value="5"></label><br>
+<button id="startBtn" style="font-size:20px; background:#ff8;">シュート</button>
+<button id="resetBtn">リセット</button>
+<label><input id="axisToggle" type="checkbox" checked> 座標軸表示</label>
+<button id="show解説">解説</button>
+</div>
+
+<div id="解説" style="display:none; max-width:800px; margin:auto; text-align:left; background:#f9f9f9; border:1px solid #ccc; padding:10px; border-radius:8px; margin-top:10px;">
+<h3>サッカーと二次関数の解説</h3>
+<p>⚽ サッカーのシュートは、ボールが放物線を描く運動の代表例です。</p>
+<ul>
+<li>放物線の一番高い点を <span style="color:red;">頂点</span> と呼びます。</li>
+<li>平方完成をすると頂点の座標が求めやすくなります。</li>
+</ul>
+<p style="text-align:center; font-weight:bold;">
+y = -0.6 (x - b/1.2)<sup>2</sup> + b<sup>2</sup>/1.2
+</p>
+<p>ゴール（目標点）を決めると放物線は一意に定まります。</p>
+<p>放物線の頂点はボールの最高到達点であり、ゴールを通るかどうかを決める重要な要素です。</p>
+<div style="border:1px solid #444; border-radius:10px; padding:10px; margin-top:10px; background:#f9f9f9;">
+<h4>💡 他の身近な放物線</h4>
+<ul>
+<li>噴水の水の軌道</li>
+<li>野球のフライ</li>
+<li>バスケットボールのシュート</li>
+</ul>
+</div>
+</div>
+
+<script>
+const canvas = document.getElementById('cv');
+const ctx = canvas.getContext('2d');
+const a = -0.6;
+let Mx = parseFloat(document.getElementById('mx').value);
+let My = parseFloat(document.getElementById('my').value);
+let b=0, xv=0, yv=0;
+let path = [], animing=false, animX=0, trail=[];
+let dxPerFrame = 0.05;
+const scaleX = (canvas.width-120)/15;
+const scaleY = (canvas.height-120)/30;
+const margin=60;
+let showAxes = document.getElementById('axisToggle').checked;
+const formulaBox = document.getElementById('formula');
+const bigmsg = document.getElementById('bigmsg');
+
+function computeB(){return (My + Math.abs(a)*Mx*Mx)/Mx;}
+function parab(x){return a*x*x + b*x;}
+function computeVertex(){xv=-b/(2*a); yv=parab(xv);}
+function computePath(){ path=[]; for(let x=0;x<=15;x+=0.02){path.push({x,y:parab(x)});} }
+function toCanvasX(x){return margin + x*scaleX;}
+function toCanvasY(y){return canvas.height - margin - y*scaleY;}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    if(showAxes){
+        ctx.strokeStyle="#ddd"; ctx.lineWidth=1;
+        for(let x=0;x<=15;x++){ctx.beginPath(); ctx.moveTo(toCanvasX(x), margin/2); ctx.lineTo(toCanvasX(x), canvas.height-margin/2); ctx.stroke();}
+        for(let y=0;y<=30;y++){ctx.beginPath(); ctx.moveTo(margin/2, toCanvasY(y)); ctx.lineTo(canvas.width-margin/2, toCanvasY(y)); ctx.stroke();}
+        ctx.fillStyle="#333"; ctx.font="12px sans-serif";
+        for(let x=0;x<=15;x++){ctx.fillText(x, toCanvasX(x)-6, canvas.height-margin+14);}
+        for(let y=0;y<=30;y++){ctx.fillText(y, 6, toCanvasY(y)+4);}
+    }
+
+    // 放物線
+    ctx.beginPath();
+    for(let i=0;i<path.length;i++){
+        let p=path[i];
+        if(i==0) ctx.moveTo(toCanvasX(p.x), toCanvasY(p.y));
+        else ctx.lineTo(toCanvasX(p.x), toCanvasY(p.y));
+    }
+    ctx.setLineDash([6,6]);
+    ctx.strokeStyle="#4b6fbf"; ctx.lineWidth=2; ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 人
+    ctx.fillStyle="#000"; ctx.beginPath(); ctx.arc(toCanvasX(0), toCanvasY(0), 6,0,Math.PI*2); ctx.fill();
+    ctx.fillText(`選手 (0,0)`, toCanvasX(0)+10, toCanvasY(0)-8);
+
+    // ゴール
+    ctx.fillStyle="#d9534f"; ctx.beginPath(); ctx.arc(toCanvasX(Mx), toCanvasY(My),11,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#700"; ctx.fillText(`ゴール (${Mx.toFixed(2)},${My.toFixed(1)})`, toCanvasX(Mx)-40, toCanvasY(My)-16);
+
+    // 頂点
+    ctx.fillStyle="#0a8"; ctx.beginPath(); ctx.arc(toCanvasX(xv), toCanvasY(yv),6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#067"; ctx.fillText(`頂点 (${xv.toFixed(2)},${yv.toFixed(2)})`, toCanvasX(xv)+10, toCanvasY(yv)-8);
+
+    // 黒線（ゴール枠）
+    ctx.strokeStyle="#000"; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(toCanvasX(11), toCanvasY(0)); ctx.lineTo(toCanvasX(11), toCanvasY(10)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(toCanvasX(10), toCanvasY(10)); ctx.lineTo(toCanvasX(11), toCanvasY(10)); ctx.stroke();
+
+    // 弾道
+    if(trail.length>0){
+        ctx.beginPath();
+        for(let i=0;i<trail.length;i++){
+            let p=trail[i];
+            if(i==0) ctx.moveTo(toCanvasX(p.x), toCanvasY(p.y));
+            else ctx.lineTo(toCanvasX(p.x), toCanvasY(p.y));
+        }
+        ctx.strokeStyle="#ff8c00"; ctx.lineWidth=3; ctx.stroke();
+    }
+
+    if(animing){
+        ctx.fillStyle="#ff6600"; ctx.beginPath();
+        ctx.arc(toCanvasX(animX), toCanvasY(parab(animX)),9,0,Math.PI*2); ctx.fill();
+    }
+
+    formulaBox.innerHTML = `y = ${a.toFixed(2)}(x - ${xv.toFixed(2)})² + ${yv.toFixed(2)}`;
+}
+
+function checkGoal(x,y){ return Math.hypot(x-Mx,y-My)<0.7; }
+function checkLineCollision(x,y){ return (x>=10 && x<=11 && Math.abs(y-10)<0.2) || (Math.abs(x-11)<0.2 && y>=0 && y<=10); }
+
+function animateStep(){
+    if(!animing) return;
+    animX += dxPerFrame;
+    let y=parab(animX);
+    trail.push({x:animX,y:y});
+    if(animX>15.001 || y<-1){
+        animing=false; showMessage("失敗","#d33"); draw(); return;
+    }
+    if(checkGoal(animX,y)){
+        animing=false; showMessage("ゴール！","#0a6"); draw(); return;
+    }
+    if(checkLineCollision(animX,y)){
+        animing=false; showMessage("バーに当たった！","#d33"); draw(); return; // ★ リセットしない
+    }
+    draw();
+    requestAnimationFrame(animateStep);
+}
+
+function recomputeAll(){
+    Mx=parseFloat(document.getElementById('mx').value);
+    My=parseFloat(document.getElementById('my').value);
+    b=computeB();
+    computeVertex();
+    computePath();
+    animing=false; animX=0; trail=[]; hideMessage(); draw();
+}
+
+function startShoot(){
+    recomputeAll();
+    animX=0; trail=[]; animing=true;
+    requestAnimationFrame(animateStep);
+}
+
+function showMessage(txt,col){ bigmsg.style.display='block'; bigmsg.style.color=col; bigmsg.textContent=txt; }
+function hideMessage(){ bigmsg.style.display='none'; }
+
+function resetAll(){
+    animing=false; animX=0; trail=[]; hideMessage();
+    Mx=10.5; My=5;
+    document.getElementById('mx').value=Mx;
+    document.getElementById('my').value=My;
+    recomputeAll();
+}
+
+function toggle解説(){ 
+    const elem=document.getElementById('解説');
+    elem.style.display = (elem.style.display==="none")?"block":"none";
+}
+
+document.getElementById('mx').addEventListener('input', recomputeAll);
+document.getElementById('my').addEventListener('input', recomputeAll);
+document.getElementById('startBtn').addEventListener('click', startShoot);
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+document.getElementById('axisToggle').addEventListener('change', ()=>{ showAxes=document.getElementById('axisToggle').checked; draw(); });
+document.getElementById('show解説').addEventListener('click', toggle解説);
+
+// 初期描画
+recomputeAll();
+</script>
+
+</body>
+</html>
+

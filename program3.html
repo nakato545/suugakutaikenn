@@ -1,0 +1,196 @@
+<index html>
+
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>モンテカルロ法でπを求める</title>
+</head>
+<body>
+<h1>モンテカルロ法でπを求めよう（面積1方式）</h1>
+<p>赤：円の中、青：円の外</p>
+
+<div style="display:flex; gap:20px;">
+  <!-- 実験Canvas -->
+  <div>
+    <canvas id="canvas" width="400" height="400" style="border:1px solid #000;"></canvas>
+    <div style="margin-top:10px;">
+      <button onclick="addPoints(100)">100点追加</button>
+      <button onclick="resetAll()">リセット</button>
+      <button onclick="showPrinciple()">原理を解説</button>
+    </div>
+    <p id="piValue">πの近似値: 0</p>
+  </div>
+
+  <!-- グラフCanvas -->
+  <div>
+    <h3>πの近似値の推移</h3>
+    <canvas id="graph" width="400" height="400" style="border:1px solid #000;"></canvas>
+  </div>
+</div>
+
+<!-- 原理解説 -->
+<div id="principle" style="margin-top:20px; display:none; text-align:center; max-width:420px; margin:auto; border:1px solid #ccc; padding:10px; background:#f9f9f9;">
+  <canvas id="principleCanvas" width="200" height="200" style="border:1px solid #000;"></canvas>
+  <p id="principleText" style="text-align:left; margin-top:10px;"></p>
+  <p id="principleSummary" style="margin-top:10px; font-weight:bold; color:darkred;"></p>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const size = canvas.width;
+const r = 0.5;
+
+let totalPoints = 0;
+let insideCircle = 0;
+let piHistory = [];
+
+drawSquareAndCircle();
+drawGraph();
+
+function drawSquareAndCircle(){
+    ctx.clearRect(0,0,size,size);
+    ctx.strokeStyle = "black";
+    ctx.strokeRect(0,0,size,size);
+    ctx.beginPath();
+    ctx.arc(size/2, size/2, size*r, 0, Math.PI*2);
+    ctx.stroke();
+}
+
+function addPoints(n){
+    for(let i=0;i<n;i++){
+        let x = Math.random();
+        let y = Math.random();
+        let dx = x - 0.5;
+        let dy = y - 0.5;
+        totalPoints++;
+        if(dx*dx + dy*dy <= r*r){
+            insideCircle++;
+            ctx.fillStyle = 'red';
+        } else {
+            ctx.fillStyle = 'blue';
+        }
+        ctx.fillRect(x*size-2, y*size-2, 4, 4);
+    }
+    const piApprox = 4*insideCircle/totalPoints;
+    piHistory.push({points: totalPoints, value: piApprox});
+    document.getElementById('piValue').textContent = "πの近似値: " + piApprox.toFixed(6);
+    drawGraph();
+}
+
+function drawGraph(){
+    const graph = document.getElementById('graph');
+    const gctx = graph.getContext('2d');
+    gctx.clearRect(0,0,graph.width,graph.height);
+
+    // 軸
+    gctx.strokeStyle = 'black';
+    gctx.beginPath();
+    gctx.moveTo(50,graph.height-50);
+    gctx.lineTo(graph.width-10,graph.height-50); // x軸
+    gctx.moveTo(50,10);
+    gctx.lineTo(50,graph.height-50); // y軸
+    gctx.stroke();
+
+    // 軸ラベル
+    gctx.fillStyle = 'black';
+    gctx.font = '12px sans-serif';
+    gctx.fillText('総点数', graph.width/2, graph.height-10);
+    gctx.fillText('π近似値', 5, 20);
+
+    if(piHistory.length < 2) return;
+
+    const xMin = 100;
+    const xMax = piHistory[piHistory.length-1].points;
+    const yMin = 2.5, yMax = 4;
+    const xScale = (graph.width-60)/(xMax - xMin);
+    const yScale = (graph.height-60)/(yMax-yMin);
+
+    // 折れ線
+    gctx.strokeStyle = 'red';
+    gctx.beginPath();
+    piHistory.forEach((v,i)=>{
+        const x = 50 + (v.points - xMin)*xScale;
+        const y = graph.height - 50 - (v.value - yMin)*yScale;
+        if(i===0) gctx.moveTo(x,y);
+        else gctx.lineTo(x,y);
+    });
+    gctx.stroke();
+
+    // 最新データ点
+    const latest = piHistory[piHistory.length-1];
+    const lx = 50 + (latest.points - xMin)*xScale;
+    const ly = graph.height - 50 - (latest.value - yMin)*yScale;
+
+    // 点をマーク
+    gctx.fillStyle = 'red';
+    gctx.beginPath();
+    gctx.arc(lx, ly, 4, 0, Math.PI*2);
+    gctx.fill();
+
+    // 値表示（近似値と総点数）
+    gctx.fillStyle = 'black';
+    gctx.fillText(latest.value.toFixed(3), lx-15, ly-10);
+    gctx.fillText(latest.points, lx-15, graph.height-35);
+
+    // πの正しい値を水平青線で表示
+    gctx.strokeStyle = 'blue';
+    gctx.beginPath();
+    const piY = graph.height - 50 - (Math.PI - yMin)*yScale;
+    gctx.moveTo(50,piY);
+    gctx.lineTo(graph.width-10,piY);
+    gctx.stroke();
+}
+
+function resetAll(){
+    totalPoints = 0;
+    insideCircle = 0;
+    piHistory = [];
+    drawSquareAndCircle();
+    drawGraph();
+    document.getElementById('piValue').textContent = "πの近似値: 0";
+}
+
+function showPrinciple() {
+    const div = document.getElementById('principle');
+    div.style.display = 'block';
+
+    const pCanvas = document.getElementById('principleCanvas');
+    const pCtx = pCanvas.getContext('2d');
+    const pSize = pCanvas.width;
+    const pr = 0.5;
+
+    pCtx.clearRect(0,0,pSize,pSize);
+    pCtx.strokeStyle = "black";
+    pCtx.strokeRect(0,0,pSize,pSize);
+    pCtx.beginPath();
+    pCtx.arc(pSize/2, pSize/2, pSize*pr, 0, Math.PI*2);
+    pCtx.stroke();
+
+    for(let i=0;i<5;i++){
+        let x = Math.random();
+        let y = Math.random();
+        let dx = x - pr;
+        let dy = y - pr;
+        if(dx*dx + dy*dy <= pr*pr){
+            pCtx.fillStyle = 'red';
+        } else {
+            pCtx.fillStyle = 'blue';
+        }
+        pCtx.fillRect(x*pSize-2,y*pSize-2,4,4);
+    }
+
+    const text = `
+モンテカルロ法でπを求める原理（面積1方式）
+
+1️⃣ 1辺1の正方形（面積1）を描く
+2️⃣ 正方形内にランダムに点を打つ
+3️⃣ 円の中か判定（赤：中、青：外）
+4️⃣ 赤い点の割合 ×4 でπを近似
+`;
+    document.getElementById('principleText').innerText = text;
+    document.getElementById('principleSummary').innerText = "まとめ：点を増やすと、πの近似値はどんどん正確になります！";
+}
+</script>
+</body>
+</html>

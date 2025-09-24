@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>放物線アンテナと光線シミュレーション＋解説</title>
+<script src="https://cdn.jsdelivr.net/npm/p5@1.4.2/lib/p5.js"></script>
+<style>
+body { text-align: center; font-family: sans-serif; }
+canvas { border: 1px solid black; background: #f0f0f0; display:block; margin: 0 auto; }
+#controls { margin-top: 10px; }
+label { margin-right: 10px; }
+button { margin-left: 5px; margin-right:5px; }
+</style>
+</head>
+<body>
+<h2>放物線アンテナと光線シミュレーション＋解説</h2>
+<div id="controls">
+  <button id="simButton">シミュレーション表示</button>
+  <button id="explainButton">解説表示</button>
+  <span id="simControls" style="display:inline-block;">
+    <label for="xSlider">x座標:</label>
+    <input type="range" id="xSlider" min="-100" max="100" value="0" step="1" style="width:300px;">
+    <span id="xValue">0</span>
+    <button id="dropButton">発射</button>
+    <button id="superButton">スーパー発射</button>
+    <button id="toggleFocus">焦点表示切替</button>
+    <button id="lineButton">放物線/直線切替</button>
+    <button id="resetButton">リセット</button>
+  </span>
+</div>
+
+<script>
+let mode = "sim"; 
+let rays = [];
+let p = 100; // 放物線の焦点位置
+let showFocus = true;
+let sliderX = 0;
+let curveMode = "parabola"; // "parabola" or "line"
+
+// -------------------- セットアップ --------------------
+function setup() {
+  createCanvas(800,600);
+
+  document.getElementById("simButton").addEventListener("click", ()=>{
+    mode="sim"; document.getElementById("simControls").style.display="inline-block";
+  });
+  document.getElementById("explainButton").addEventListener("click", ()=>{
+    mode="explain"; document.getElementById("simControls").style.display="none";
+  });
+
+  sliderX = parseFloat(document.getElementById("xSlider").value);
+  document.getElementById("xSlider").addEventListener("input", ()=>{
+    sliderX = parseFloat(document.getElementById("xSlider").value);
+    document.getElementById("xValue").innerText = sliderX;
+  });
+
+  document.getElementById("dropButton").addEventListener("click", ()=>{
+    launchRay(sliderX);
+  });
+
+  document.getElementById("superButton").addEventListener("click", ()=>{
+    for(let i=-100;i<=100;i+=20){
+      launchRay(i);
+    }
+  });
+
+  document.getElementById("toggleFocus").addEventListener("click", ()=>{ showFocus = !showFocus; });
+  document.getElementById("resetButton").addEventListener("click", ()=>{ rays = []; });
+  document.getElementById("lineButton").addEventListener("click", ()=>{
+    curveMode = (curveMode==="parabola" ? "line" : "parabola");
+  });
+}
+
+// -------------------- 発射 --------------------
+function launchRay(x0){
+  let y0;
+  y0 = -x0*x0/(4*p) - 300; // 放物線と同じ高さから落とす
+  rays.push({ x:x0, y:y0, vx:0, vy:2, r:3, bounce:0, trail:[] });
+}
+
+// -------------------- 描画ループ --------------------
+function draw() {
+  background(240);
+  if(mode=="sim") drawSimulation();
+  else drawExplanation();
+}
+
+// -------------------- シミュレーション描画 --------------------
+function drawSimulation(){
+  translate(width/2, height/2);
+  drawAxes();
+  if(curveMode==="parabola") drawParabola();
+  else drawTwoLines();
+  if(curveMode==="parabola") drawFocus();
+  updateRays();
+  drawTrails();
+  drawRays();
+  drawLaunchMarker();
+}
+
+function drawAxes(){
+  stroke(0); line(-width/2,0,width/2,0); line(0,-height/2,0,height/2);
+}
+
+function drawParabola(){
+  stroke("blue"); noFill(); beginShape();
+  for(let x=-width/2; x<=width/2; x+=2){
+    let y = -x*x/(4*p);
+    vertex(x,y);
+  }
+  endShape();
+}
+
+function drawTwoLines(){
+  stroke("blue");
+  // \/ 型
+  line(-width/2, -200, 0, 200);  // 左
+  line(0, 200, width/2, -200);   // 右
+}
+
+function drawFocus(){
+  if(showFocus){ fill("red"); noStroke(); ellipse(0,-p,8,8); }
+}
+
+function drawLaunchMarker(){
+  let markerY = -sliderX*sliderX/(4*p) - 300;
+  stroke("green");
+  line(sliderX, markerY-10, sliderX, markerY+10);
+  noStroke(); fill("green"); ellipse(sliderX, markerY, 6,6);
+}
+
+// -------------------- 光線更新 --------------------
+function updateRays(){
+  for(let r of rays){
+    // 放物線: 反射は1回まで（その後は直進）、直線: 3回まで
+    if(curveMode==="parabola" && r.bounce>=1){
+      r.x += r.vx;
+      r.y += r.vy;
+      r.trail.push({x:r.x,y:r.y});
+      if(r.trail.length>1000) r.trail.shift();
+      continue;
+    }
+    if(curveMode==="line" && r.bounce>=3) continue;
+
+    // 移動
+    r.x += r.vx; 
+    r.y += r.vy;
+    r.trail.push({x:r.x,y:r.y});
+    if(r.trail.length>1000) r.trail.shift();
+
+    // 反射判定
+    let surfaceY, slope;
+    if(curveMode==="parabola"){
+      surfaceY = -r.x*r.x/(4*p);
+      slope = -r.x/(2*p);
+    } else {
+      surfaceY = -Math.abs(r.x) + 200; 
+      slope = (r.x>=0) ? -1 : 1;
+    }
+
+    if(r.y >= surfaceY){
+      let nx = -slope, ny = 1;
+      let norm = Math.sqrt(nx*nx+ny*ny);
+      nx/=norm; ny/=norm;
+      let dot = r.vx*nx + r.vy*ny;
+      r.vx -= 2*dot*nx;
+      r.vy -= 2*dot*ny;
+      r.y = surfaceY - 1;
+      r.bounce++;
+    }
+  }
+}
+
+function drawTrails(){
+  for(let r of rays){
+    stroke(150,0,200,100); noFill(); beginShape();
+    r.trail.forEach(pt=>vertex(pt.x, pt.y));
+    endShape();
+  }
+}
+
+function drawRays(){
+  fill("orange"); noStroke();
+  for(let r of rays){ ellipse(r.x,r.y,r.r*2,r.r*2); }
+}
+
+// -------------------- 解説 --------------------
+function drawExplanation(){
+  resetMatrix();
+  background(250);
+  textSize(18); textAlign(LEFT, TOP);
+  fill("green"); text("🟢 放物線と直線の比較", 20, 20);
+
+  textSize(14);
+  fill("blue"); text("放物線：", 40,70); 
+  fill("black"); text("光は焦点（赤）に集まる。", 120,70);
+  fill("blue"); text("V字型直線：", 40,100); 
+  fill("black"); text("光は3回反射して散らばる。", 160,100);
+
+  // 図
+  stroke("blue"); noFill();
+  beginShape(); for(let x=-80;x<=80;x+=4){ let y=-x*x/(4*30); vertex(100+x,180+y);} endShape();
+  fill("red"); noStroke(); ellipse(100,180-30,6,6);
+
+  stroke("blue");
+  line(300-80,180-40,300,180+80);
+  line(300,180+80,300+80,180-40);
+}
+</script>
+</body>
+</html>
+
